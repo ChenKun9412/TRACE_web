@@ -30,7 +30,7 @@
           </div>
           <aside class="reference-card" aria-label="Reference cohort information">
             <span class="reference-label">REFERENCE</span>
-            <strong>42,796</strong>
+            <strong id="reference-n">44,598</strong>
             <dl>
               <div><dt>Tail scheme</dt><dd>tail10</dd></div>
               <div><dt>TRACE score</dt><dd>0–6 points</dd></div>
@@ -141,7 +141,9 @@
               <p class="file-help">
                 The file must contain exactly one record with
                 <code>trachea_length</code> (mm), <code>trachea_radius_avg</code> (mm), and
-                <code>total_lung_volume_mm3</code> (mm³).
+                either <code>total_lung_volume_ml</code> (mL) or
+                <code>total_lung_volume_mm3</code> (mm³). If both volume fields are provided,
+                they must agree after conversion. Height is entered separately.
               </p>
               <dl class="file-preview" id="file-preview" hidden>
                 <div><dt>File</dt><dd id="feature-file-name">—</dd></div>
@@ -189,6 +191,50 @@
               </div>
             </div>
           </section>
+
+          <details class="methods" id="methods">
+            <summary>Methods and reference</summary>
+            <div class="methods-content">
+              <h3>Measurements and formulas</h3>
+              <p>All three phenotypes use the natural logarithm (ln). Tracheal length and
+                mean tracheal radius are in mm; height is converted from cm to mm; lung
+                volume is in mL (1 mL = 1,000 mm³). The formulas use radius.</p>
+              <ul>
+                <li>TLTI = ln(tracheal length / mean tracheal radius)</li>
+                <li>TLHI = ln(tracheal length / height in mm)</li>
+                <li>TCDI = ln(total lung volume in mL / mean tracheal radius)</li>
+              </ul>
+              <h3>Fixed Discovery reference</h3>
+              <p>The reference contains all 44,598 participants in the current Wenling
+                Discovery phenotype dataset. Each phenotype's reference mean and sample
+                standard deviation (SD, ddof = 1) were estimated after winsorization at P1 and P99.
+                For new measurements, Z = (raw phenotype − reference mean) / reference SD,
+                without clipping the new value. This follows the TRACE external-validation
+                code; stored Discovery Z-scores use clipped values and can differ at the extremes.</p>
+              <div class="methods-table-wrap">
+                <table class="methods-table">
+                  <caption>Frozen all-participant parameters (displayed to 6 decimal places)</caption>
+                  <thead><tr><th scope="col">Phenotype</th><th scope="col">Mean</th>
+                    <th scope="col">SD</th><th scope="col">P10 Z</th><th scope="col">P90 Z</th></tr></thead>
+                  <tbody id="reference-parameters"></tbody>
+                </table>
+              </div>
+              <h3>Percentiles and scoring</h3>
+              <p>Approximate percentiles use linear interpolation over a 0.1-percentile
+                grid of the Discovery raw phenotype distribution. Percentiles refer to
+                the full Discovery cohort, rather than a smoking subgroup or the validation cohort.</p>
+              <p>For each phenotype, Z ≤ P10 receives 0 points, P10 &lt; Z &lt; P90 receives
+                1 point, and Z ≥ P90 receives 2 points. The three points sum to a TRACE
+                score of 0–6: low group 0–2, intermediate group 3–4, high group 5–6.
+                Calculations use full-precision parameters, so a rounded displayed value
+                should not be used to decide a boundary.</p>
+              <h3>Interpretation</h3>
+              <p>The score describes research risk strata. Neither the score nor a
+                phenotype percentile is a calibrated individual lung cancer probability
+                or a risk estimate for a specific follow-up period. This research tool
+                does not replace clinical evaluation.</p>
+            </div>
+          </details>
         </section>
 
       </main>
@@ -199,8 +245,8 @@
       </footer>
     </div>
 
-    <script src="assets/reference-data.js"></script>
-    <script src="assets/calculator.js"></script>
-    <script src="assets/app.js"></script>
+    <script src="assets/reference-data.js?v=20261126"></script>
+    <script src="assets/calculator.js?v=20261126"></script>
+    <script src="assets/app.js?v=20261126"></script>
   </body>
 </html>

@@ -246,6 +246,18 @@ input::placeholder { color: #a4afac; }
 .strip-high { border-radius: 2px 99px 99px 2px; background: #c77c73; }
 .strip-track i { position: absolute; top: -6px; width: 3px; height: 23px; border-radius: 9px; background: var(--ink); transform: translateX(-50%); transition: left .35s ease; }
 
+.methods { margin-top: 30px; padding: 20px 24px; border: 1px solid var(--line); border-radius: 16px; background: var(--card); }
+.methods summary { cursor: pointer; color: var(--forest); font-size: 1rem; font-weight: 700; }
+.methods-content { padding-top: 24px; color: var(--muted); font-size: 1rem; line-height: 1.7; }
+.methods-content h3 { margin: 24px 0 10px; color: var(--ink); font-size: 1.125rem; }
+.methods-content h3:first-child { margin-top: 0; }
+.methods-content li { overflow-wrap: anywhere; }
+.methods-table-wrap { overflow-x: auto; }
+.methods-table { width: 100%; border-collapse: collapse; color: var(--ink); font-size: .875rem; font-variant-numeric: tabular-nums; }
+.methods-table caption { padding-bottom: 10px; color: var(--muted); text-align: left; }
+.methods-table th, .methods-table td { padding: 10px 14px; border-bottom: 1px solid var(--line); text-align: right; white-space: nowrap; }
+.methods-table th:first-child { text-align: left; }
+
 footer { width: min(1120px, calc(100% - 40px)); margin: 0 auto; padding: 30px 0 38px; display: flex; justify-content: space-between; gap: 30px; color: var(--muted); font-size: 11px; }
 footer p { margin: 0; }
 

@@ -48,7 +48,7 @@
         </div>
         <div class="phenotype-metrics">
           <div><span>Raw phenotype</span><strong>${item.raw.toFixed(meta.rawDigits)}</strong></div>
-          <div><span>Winsorized Z-score</span><strong>${item.z.toFixed(3)}</strong></div>
+          <div><span>Reference Z-score</span><strong>${item.z.toFixed(3)}</strong></div>
         </div>
         <div class="percentile-row">
           <span>Discovery percentile</span>
@@ -96,6 +96,7 @@
   }
 
   async function loadFeatureFile() {
+    results.hidden = true;
     clearFilePreview();
     clearError();
     const file = featureFileInput.files && featureFileInput.files[0];
@@ -144,6 +145,7 @@
   form.addEventListener("submit", async function (event) {
     event.preventDefault();
     clearError();
+    results.hidden = true;
     if (!form.checkValidity()) {
       showError(selectedSource() === "file"
         ? "Enter height and select a valid feature file."
@@ -183,6 +185,21 @@
   volumeUnit.addEventListener("change", function () {
     volumeInput.placeholder = volumeUnit.value === "mm3" ? "e.g. 3854105" : "e.g. 3854";
   });
+
+  // Hide a previous result as soon as its measurements change.
+  form.addEventListener("input", function () { results.hidden = true; });
+  form.addEventListener("change", function () { results.hidden = true; });
+
+  const referenceCount = document.getElementById("reference-n");
+  if (referenceCount) referenceCount.textContent = window.TRACE_REFERENCE.n.toLocaleString("en-US");
+  const parameterRows = document.getElementById("reference-parameters");
+  if (parameterRows) {
+    parameterRows.innerHTML = ["TLTI", "TLHI", "TCDI"].map((name) => {
+      const p = window.TRACE_REFERENCE.phenotypes[name];
+      return `<tr><th scope="row">${name}</th>${[p.winsorMean, p.winsorSd, p.tail10LowerZ, p.tail10UpperZ]
+        .map((value) => `<td>${value.toFixed(6)}</td>`).join("")}</tr>`;
+    }).join("");
+  }
 
   updateSourcePanels();
 })();

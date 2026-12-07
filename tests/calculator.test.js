@@ -45,6 +45,11 @@ assert.deepEqual(
 );
 assert.equal(high.score, 6);
 assert.equal(high.riskGroup, "High");
+for (const name of ["TLTI", "TLHI", "TCDI"]) {
+  const p = reference.phenotypes[name];
+  almostEqual(high.phenotypes[name].z, (high.phenotypes[name].raw - p.winsorMean) / p.winsorSd);
+}
+assert.ok(high.phenotypes.TCDI.raw > reference.phenotypes.TCDI.winsorUpperRaw);
 
 assert.throws(
   () => calculator.calculate({ ...medianLike, heightCm: 0 }, reference),
@@ -70,6 +75,31 @@ const jsonFeature = calculator.parseFeatureFile(JSON.stringify({
   total_lung_volume_mm3: 3773749,
 }), "features.json");
 assert.deepEqual(jsonFeature, csvFeature);
+assert.deepEqual(calculator.parseFeatureFile(JSON.stringify({
+  trachea_length: 76.393482,
+  trachea_radius_avg: 6.366434,
+  total_lung_volume_ml: 3773.749,
+}), "features.json"), csvFeature);
+assert.throws(() => calculator.parseFeatureFile(JSON.stringify({
+  trachea_length: 76, trachea_radius_avg: 6,
+  total_lung_volume_ml: 3700, total_lung_volume_mm3: 3800000,
+}), "features.json"), /do not agree/);
+assert.throws(() => calculator.parseFeatureFile(JSON.stringify({
+  trachea_length: true, trachea_radius_avg: 6, total_lung_volume_ml: 3700,
+}), "features.json"), /valid number/);
+
+// Exactly representable raw=0 and Z=0 verify both inclusive boundaries.
+const boundaryInputs = { tracheaLengthMm: 1, tracheaRadiusMm: 1, lungVolumeMl: 1, heightCm: 0.1 };
+for (const [lower, upper, expected] of [[0, 1, "Low"], [-1, 0, "High"], [-1, 1, "Intermediate"]]) {
+  const boundaryReference = {
+    ...reference,
+    phenotypes: Object.fromEntries(Object.entries(reference.phenotypes).map(([name, p]) => [name, {
+      ...p, winsorMean: 0, winsorSd: 1, tail10LowerZ: lower, tail10UpperZ: upper,
+    }])),
+  };
+  const boundary = calculator.calculate(boundaryInputs, boundaryReference);
+  assert.deepEqual(Object.values(boundary.phenotypes).map((p) => p.group), [expected, expected, expected]);
+}
 
 assert.throws(
   () => calculator.parseFeatureFile(

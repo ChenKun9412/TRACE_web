@@ -1,29 +1,57 @@
 {
-  "referenceCohortN": 42796,
+  "referenceCohortN": 44598,
   "sourceHashes": {
-    "wenling_all_with_subgroup_tail.csv": "17ae3c86030962da612653fe0816dfbb7376ead78a03efa7633205958188acca",
-    "wenling_standardization_tail_threshold_summary_Discovery.xlsx": "a59923529332757c883124b4145156d6b4e446497ff6f059ff2f80f9a2e55628"
+    "wenling_all_with_subgroup_tail.csv": "ccfc2c53c87463da606e4b52ce010965a4f0a2e4e7870a3fdb22e833d49dd957",
+    "wenling_standardization_tail_threshold_summary_Discovery.xlsx": "98f01e9f859db7406c416ec8e1a2e51efaa98bd0fc0bb5e744278e0cd8ab51a3"
   },
   "phenotypes": {
     "TLTI": {
       "rawFormulaMaxAbsoluteError": 4.440892098500626e-16,
-      "zScoreMaxAbsoluteError": 8.881784197001252e-16,
+      "zScoreMaxAbsoluteError": 3.552713678800501e-15,
       "tail10GroupMismatches": 0,
       "quantileGridPoints": 1001
     },
     "TLHI": {
       "rawFormulaMaxAbsoluteError": 8.881784197001252e-16,
-      "zScoreMaxAbsoluteError": 4.440892098500626e-16,
+      "zScoreMaxAbsoluteError": 8.881784197001252e-16,
       "tail10GroupMismatches": 0,
       "quantileGridPoints": 1001
     },
     "TCDI": {
       "rawFormulaMaxAbsoluteError": 8.881784197001252e-16,
-      "zScoreMaxAbsoluteError": 5.329070518200751e-15,
+      "zScoreMaxAbsoluteError": 4.440892098500626e-16,
       "tail10GroupMismatches": 0,
       "quantileGridPoints": 1001
     }
   },
+  "applicationStandardization": {
+    "method": "fixed-discovery-parameters-no-input-clipping",
+    "description": "Discovery mean and sample SD (ddof=1) were estimated after P1/P99 winsorization. New inputs use (raw - mean) / SD without clipping, matching the TRACE external-validation implementation."
+  },
   "tail10ScoreMismatches": 0,
+  "externalValidation": {
+    "n": 8380,
+    "sourceHashes": {
+      "NBKC_all_with_subgroup_tail.csv": "210dd0eb60be2979117270e2ec274bf151231b12e0dde5bce6e1d4c6121fedfa"
+    },
+    "phenotypes": {
+      "TLTI": {
+        "rawFormulaMaxAbsoluteError": 4.440892098500626e-16,
+        "zScoreMaxAbsoluteError": 8.881784197001252e-16,
+        "tail10GroupMismatches": 0
+      },
+      "TLHI": {
+        "rawFormulaMaxAbsoluteError": 4.440892098500626e-16,
+        "zScoreMaxAbsoluteError": 4.440892098500626e-16,
+        "tail10GroupMismatches": 0
+      },
+      "TCDI": {
+        "rawFormulaMaxAbsoluteError": 8.881784197001252e-16,
+        "zScoreMaxAbsoluteError": 1.7763568394002505e-15,
+        "tail10GroupMismatches": 0
+      }
+    },
+    "tail10ScoreMismatches": 0
+  },
   "validationPassed": true
 }

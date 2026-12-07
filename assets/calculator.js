@@ -16,11 +16,11 @@
   const FEATURE_FIELDS = {
     trachea_length: "Tracheal length",
     trachea_radius_avg: "Mean tracheal radius",
-    total_lung_volume_mm3: "Total lung volume",
   };
 
   function positiveNumber(value, field) {
-    const number = Number(value);
+    const number = (typeof value === "number" || typeof value === "string")
+      ? Number(value) : NaN;
     if (!Number.isFinite(number) || number <= 0) {
       throw new Error(`${FIELD_LABELS[field]} must be a valid number greater than 0.`);
     }
@@ -91,6 +91,9 @@
     if (rows.length !== 2) {
       throw new Error("The feature file must contain exactly one subject record.");
     }
+    if (rows[1].length !== rows[0].length) {
+      throw new Error("The feature record must have the same number of values as the header.");
+    }
     const headers = rows[0].map((header) => header.trim().toLowerCase());
     if (new Set(headers).size !== headers.length) {
       throw new Error("The feature file contains duplicate column names.");
@@ -100,9 +103,11 @@
 
   function parseFeatureFile(text, fileName = "") {
     const record = featureRecordFromText(text, fileName);
-    const normalized = Object.fromEntries(
-      Object.entries(record).map(([key, value]) => [String(key).trim().toLowerCase(), value]),
-    );
+    const entries = Object.entries(record).map(([key, value]) => [String(key).trim().toLowerCase(), value]);
+    if (new Set(entries.map(([key]) => key)).size !== entries.length) {
+      throw new Error("The feature file contains duplicate column names.");
+    }
+    const normalized = Object.fromEntries(entries);
     const missing = Object.keys(FEATURE_FIELDS).filter(
       (field) => normalized[field] === undefined || String(normalized[field]).trim() === "",
     );
@@ -112,14 +117,24 @@
 
     const length = positiveNumber(normalized.trachea_length, "tracheaLengthMm");
     const radius = positiveNumber(normalized.trachea_radius_avg, "tracheaRadiusMm");
-    const volumeMm3 = Number(normalized.total_lung_volume_mm3);
-    if (!Number.isFinite(volumeMm3) || volumeMm3 <= 0) {
-      throw new Error(`${FEATURE_FIELDS.total_lung_volume_mm3} must be a valid number greater than 0.`);
+    const hasMl = normalized.total_lung_volume_ml !== undefined
+      && String(normalized.total_lung_volume_ml).trim() !== "";
+    const hasMm3 = normalized.total_lung_volume_mm3 !== undefined
+      && String(normalized.total_lung_volume_mm3).trim() !== "";
+    if (!hasMl && !hasMm3) {
+      throw new Error("Missing required feature field: total_lung_volume_ml or total_lung_volume_mm3.");
+    }
+    const volumeMl = hasMl ? positiveNumber(normalized.total_lung_volume_ml, "lungVolumeMl") : null;
+    const convertedMl = hasMm3
+      ? positiveNumber(normalized.total_lung_volume_mm3, "lungVolumeMl") / 1000 : null;
+    if (hasMl && hasMm3
+      && Math.abs(volumeMl - convertedMl) > Math.max(1e-6, 1e-9 * Math.max(volumeMl, convertedMl))) {
+      throw new Error("The mL and mm³ lung volume fields do not agree after unit conversion.");
     }
     return {
       tracheaLengthMm: length,
       tracheaRadiusMm: radius,
-      lungVolumeMl: volumeMm3 / 1000,
+      lungVolumeMl: hasMl ? volumeMl : convertedMl,
     };
   }
 
@@ -151,11 +166,9 @@
   function phenotypeResult(name, raw, reference) {
     const parameters = reference.phenotypes[name];
     if (!parameters) throw new Error(`Reference parameters for ${name} are missing.`);
-    const winsorizedRaw = Math.max(
-      parameters.winsorLowerRaw,
-      Math.min(parameters.winsorUpperRaw, raw),
-    );
-    const z = (winsorizedRaw - parameters.winsorMean) / parameters.winsorSd;
+    // Apply the frozen Discovery parameters without clipping new measurements,
+    // as in TRACE/step0_data_preprocess/compute_phenotype_tailgroup_Test.py.
+    const z = (raw - parameters.winsorMean) / parameters.winsorSd;
     let group;
     if (z <= parameters.tail10LowerZ) {
       group = "Low";
@@ -167,7 +180,6 @@
     return {
       name,
       raw,
-      winsorizedRaw,
       z,
       percentile: estimatePercentile(
         raw,
@@ -199,6 +211,9 @@
       TLHI: Math.log(length / (heightCm * 10)),
       TCDI: Math.log(volumeMl / radius),
     };
+    if (!Object.values(raw).every(Number.isFinite)) {
+      throw new Error("Measurements are outside the supported numeric range.");
+    }
     const phenotypes = {
       TLTI: phenotypeResult("TLTI", raw.TLTI, reference),
       TLHI: phenotypeResult("TLHI", raw.TLHI, reference),

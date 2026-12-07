@@ -19,9 +19,10 @@ import pandas as pd
 
 WEB_DIR = Path(__file__).resolve().parent.parent
 PROJECT_DIR = Path(
-    os.environ.get("TRACE_SOURCE_PROJECT_DIR", WEB_DIR.parent / "TRACE_TLDH")
+    os.environ.get("TRACE_SOURCE_PROJECT_DIR", WEB_DIR.parent / "TRACE")
 ).resolve()
 INPUT_CSV = PROJECT_DIR / "datasets/input_data/wenling_all_with_subgroup_tail.csv"
+VALIDATION_CSV = PROJECT_DIR / "datasets/input_data/NBKC_all_with_subgroup_tail.csv"
 SUMMARY_FILE = (
     PROJECT_DIR
     / "datasets/input_data/wenling_standardization_tail_threshold_summary_Discovery.xlsx"
@@ -44,17 +45,23 @@ def sha256(path: Path) -> str:
 def calculate_raw(df: pd.DataFrame) -> dict[str, pd.Series]:
     length = pd.to_numeric(df["trachea_length"], errors="raise")
     radius = pd.to_numeric(df["trachea_radius_avg"], errors="raise")
-    lung_volume_ml = pd.to_numeric(
-        df["total_lung_volume_mm3"], errors="raise"
-    ) / 1000.0
+    # Match functions/phenotype.py: use mL when present, otherwise convert mm³.
+    if "total_lung_volume_ml" in df.columns:
+        lung_volume_ml = pd.to_numeric(df["total_lung_volume_ml"], errors="raise")
+    else:
+        lung_volume_ml = pd.to_numeric(
+            df["total_lung_volume_mm3"], errors="raise"
+        ) / 1000.0
     height_mm = pd.to_numeric(df["身高"], errors="raise") * 10.0
-    if (
+    if not np.isfinite(
+        np.column_stack([length, radius, lung_volume_ml, height_mm])
+    ).all() or (
         length.le(0).any()
         or radius.le(0).any()
         or lung_volume_ml.le(0).any()
         or height_mm.le(0).any()
     ):
-        raise ValueError("Discovery reference inputs must all be positive.")
+        raise ValueError("Reference and validation inputs must be finite and positive.")
     return {
         "TLTI": np.log(length / radius),
         "TLHI": np.log(length / height_mm),
@@ -78,10 +85,18 @@ def build() -> tuple[dict[str, object], dict[str, object]]:
     probabilities = np.linspace(0.0, 1.0, 1001)
 
     reference: dict[str, object] = {
-        "version": 1,
+        "version": 2,
         "cohort": "Wenling Discovery all participants",
         "n": int(len(df)),
         "tailScheme": "tail10",
+        "standardization": {
+            "method": "fixed-discovery-parameters-no-input-clipping",
+            "description": (
+                "Discovery mean and sample SD (ddof=1) were estimated after P1/P99 "
+                "winsorization. New inputs use (raw - mean) / SD without clipping, "
+                "matching the TRACE external-validation implementation."
+            ),
+        },
         "percentileMethod": (
             "Linear interpolation over a 0.1-percentile quantile grid derived "
             "from the Discovery raw phenotype distribution"
@@ -105,6 +120,7 @@ def build() -> tuple[dict[str, object], dict[str, object]]:
         "referenceCohortN": int(len(df)),
         "sourceHashes": reference["sourceHashes"],
         "phenotypes": {},
+        "applicationStandardization": reference["standardization"],
     }
 
     calculated_groups: dict[str, pd.Series] = {}
@@ -119,6 +135,8 @@ def build() -> tuple[dict[str, object], dict[str, object]]:
                 f"Expected one all/tail10 summary row for {phenotype}, got {len(selected)}."
             )
         row = selected.iloc[0]
+        if int(row["n"]) != len(df) or int(row["z_non_missing_n"]) != len(df):
+            raise ValueError(f"Discovery sample count does not match for {phenotype}.")
         raw = raw_values[phenotype]
         saved_raw = pd.to_numeric(df[f"{phenotype}_raw"], errors="raise")
         raw_error = float((raw - saved_raw).abs().max())
@@ -127,13 +145,20 @@ def build() -> tuple[dict[str, object], dict[str, object]]:
         winsor_upper = float(raw.quantile(float(row["winsor_upper_q"])))
         winsor_mean = float(row["winsor_mean"])
         winsor_sd = float(row["winsor_sd"])
+        if not np.isfinite([winsor_mean, winsor_sd]).all() or winsor_sd <= 0:
+            raise ValueError(f"Invalid reference parameters for {phenotype}.")
         z = (raw.clip(winsor_lower, winsor_upper) - winsor_mean) / winsor_sd
         saved_z = pd.to_numeric(df[f"{phenotype}_z"], errors="raise")
         z_error = float((z - saved_z).abs().max())
 
         lower_z = float(row["lower_value"])
         upper_z = float(row["upper_value"])
-        groups = assign_group(z, lower_z, upper_z)
+        if not np.isfinite([lower_z, upper_z]).all() or lower_z >= upper_z:
+            raise ValueError(f"Invalid tail thresholds for {phenotype}.")
+        # The stored Discovery Z-score is clipped; a new subject is not clipped.
+        # The tail labels must agree under the public application rule as well.
+        application_z = (raw - winsor_mean) / winsor_sd
+        groups = assign_group(application_z, lower_z, upper_z)
         calculated_groups[phenotype] = groups
         saved_groups = df[f"{phenotype}_tail10"].astype("string")
         group_mismatches = int(groups.ne(saved_groups).sum())
@@ -164,13 +189,42 @@ def build() -> tuple[dict[str, object], dict[str, object]]:
     saved_score = pd.to_numeric(df["tail10_sum"], errors="raise").astype(int)
     score_mismatches = int(calculated_score.ne(saved_score).sum())
     report["tail10ScoreMismatches"] = score_mismatches
+
+    test_df = pd.read_csv(VALIDATION_CSV, low_memory=False)
+    test_raw_values = calculate_raw(test_df)
+    test_groups = {}
+    test_report = {
+        "n": int(len(test_df)),
+        "sourceHashes": {VALIDATION_CSV.name: sha256(VALIDATION_CSV)},
+        "phenotypes": {},
+    }
+    for phenotype in PHENOTYPES:
+        parameters = reference["phenotypes"][phenotype]
+        raw = test_raw_values[phenotype]
+        z = (raw - parameters["winsorMean"]) / parameters["winsorSd"]
+        groups = assign_group(z, parameters["tail10LowerZ"], parameters["tail10UpperZ"])
+        test_groups[phenotype] = groups
+        test_report["phenotypes"][phenotype] = {
+            "rawFormulaMaxAbsoluteError": float((raw - test_df[f"{phenotype}_raw"]).abs().max()),
+            "zScoreMaxAbsoluteError": float((z - test_df[f"{phenotype}_z"]).abs().max()),
+            "tail10GroupMismatches": int(groups.ne(test_df[f"{phenotype}_tail10"]).sum()),
+        }
+    test_score = sum(test_groups[name].map(SCORE_MAP).astype(int) for name in PHENOTYPES)
+    test_report["tail10ScoreMismatches"] = int(test_score.ne(test_df["tail10_sum"]).sum())
+    report["externalValidation"] = test_report
     report["validationPassed"] = bool(
         score_mismatches == 0
+        and test_report["tail10ScoreMismatches"] == 0
         and all(
+            np.isfinite([
+                values["rawFormulaMaxAbsoluteError"],
+                values["zScoreMaxAbsoluteError"],
+            ]).all()
+            and
             values["rawFormulaMaxAbsoluteError"] < 1e-12
             and values["zScoreMaxAbsoluteError"] < 1e-12
             and values["tail10GroupMismatches"] == 0
-            for values in report["phenotypes"].values()
+            for values in [*report["phenotypes"].values(), *test_report["phenotypes"].values()]
         )
     )
     if not report["validationPassed"]:
